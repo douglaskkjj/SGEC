@@ -5,17 +5,99 @@ const router = express.Router();
 const authMiddleware = require('../middlewares/authMiddleware');
 const adminMiddleware = require('../middlewares/adminMiddleware');
 const spaceController = require('../controllers/spaceController');
+const spaceService = require('../services/spaceService');
 
 // Todas as rotas exigem autenticação
 router.use(authMiddleware);
 
+
+
+// ESPAÇOS
+
+
+/**
+ * @swagger
+ * /api/spaces/{id}/calendar:
+ *   get:
+ *     summary: Consultar agenda de um espaço
+ *     tags: [Spaces]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID do espaço
+ *       - in: query
+ *         name: start_date
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Data e horário inicial do período
+ *       - in: query
+ *         name: end_date
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Data e horário final do período
+ *     responses:
+ *       200:
+ *         description: Eventos da agenda encontrados
+ *       400:
+ *         description: Parâmetros inválidos
+ *       404:
+ *         description: Espaço não encontrado
+ */
+router.get('/:id/calendar', async (req, res) => {
+    try {
+        const { start_date, end_date } = req.query;
+
+        const events = await spaceService.getSpaceCalendar(
+            req.params.id,
+            start_date,
+            end_date,
+            req.user.role === 'ADMIN'
+        );
+
+        return res.status(200).json(events);
+    } catch (error) {
+        const status = error.message === 'Espaço não encontrado.'
+            ? 404
+            : 400;
+
+        return res.status(status).json({
+            message: error.message
+        });
+    }
+});
+
+
+/**
+ * @swagger
+ * tags:
+ *   - name: Spaces
+ *     description: Gerenciamento dos espaços físicos
+ */
+
 /**
  * @swagger
  * /api/spaces:
+ *   get:
+ *     summary: Listar todos os espaços
+ *     tags: [Spaces]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de espaços cadastrados.
+ *
  *   post:
  *     summary: Cadastrar um novo espaço
- *     description: Cria um novo espaço no sistema. Operação permitida somente para administradores.
- *     tags: [Espaços]
+ *     tags: [Spaces]
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -31,59 +113,40 @@ router.use(authMiddleware);
  *             properties:
  *               name:
  *                 type: string
- *                 example: Sala de Estudos
+ *                 example: Laboratório de Informática
  *               description:
  *                 type: string
- *                 example: Espaço para estudos em grupo
+ *                 example: Laboratório para aulas e pesquisas
  *               type:
  *                 type: string
- *                 example: STUDY_ROOM
+ *                 example: Laboratório
  *               capacity:
  *                 type: integer
- *                 example: 8
+ *                 example: 20
  *               location:
  *                 type: string
- *                 example: Bloco D
+ *                 example: Bloco A
+ *               equipment:
+ *                 type: string
+ *                 example: 20 computadores e 1 projetor
+ *               terms_of_use:
+ *                 type: string
+ *                 example: Manter o espaço organizado
  *     responses:
  *       201:
  *         description: Espaço cadastrado com sucesso.
  *       400:
- *         description: Dados inválidos ou campos obrigatórios ausentes.
- *       401:
- *         description: Token de autenticação não informado ou inválido.
+ *         description: Dados inválidos.
  *       403:
  *         description: Acesso permitido somente para administradores.
- *       500:
- *         description: Erro interno do servidor.
  */
-router.post('/', adminMiddleware, spaceController.create);
-
-/**
- * @swagger
- * /api/spaces:
- *   get:
- *     summary: Listar todos os espaços
- *     description: Retorna todos os espaços cadastrados no sistema. Disponível para usuários autenticados.
- *     tags: [Espaços]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Lista de espaços retornada com sucesso.
- *       401:
- *         description: Token de autenticação não informado ou inválido.
- *       500:
- *         description: Erro interno do servidor.
- */
-router.get('/', spaceController.getAll);
 
 /**
  * @swagger
  * /api/spaces/{id}:
  *   get:
  *     summary: Buscar espaço por ID
- *     description: Retorna os detalhes de um espaço específico. Disponível para usuários autenticados.
- *     tags: [Espaços]
+ *     tags: [Spaces]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -92,28 +155,15 @@ router.get('/', spaceController.getAll);
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID do espaço.
  *     responses:
  *       200:
  *         description: Espaço encontrado.
- *       400:
- *         description: ID inválido.
- *       401:
- *         description: Token de autenticação não informado ou inválido.
  *       404:
  *         description: Espaço não encontrado.
- *       500:
- *         description: Erro interno do servidor.
- */
-router.get('/:id', spaceController.getById);
-
-/**
- * @swagger
- * /api/spaces/{id}:
+ *
  *   put:
  *     summary: Atualizar espaço
- *     description: Atualiza os dados de um espaço cadastrado. Operação permitida somente para administradores.
- *     tags: [Espaços]
+ *     tags: [Spaces]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -122,52 +172,45 @@ router.get('/:id', spaceController.getById);
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID do espaço.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
+ *             required:
+ *               - name
+ *               - type
+ *               - capacity
  *             properties:
  *               name:
  *                 type: string
- *                 example: Sala de Estudos Atualizada
+ *                 example: Laboratório atualizado
  *               description:
  *                 type: string
- *                 example: Espaço ampliado para estudos
  *               type:
  *                 type: string
- *                 example: STUDY_ROOM
+ *                 example: Laboratório
  *               capacity:
  *                 type: integer
- *                 example: 12
+ *                 example: 25
  *               location:
  *                 type: string
- *                 example: Bloco B
+ *               equipment:
+ *                 type: string
+ *               terms_of_use:
+ *                 type: string
  *     responses:
  *       200:
  *         description: Espaço atualizado com sucesso.
  *       400:
  *         description: Dados inválidos.
- *       401:
- *         description: Token de autenticação não informado ou inválido.
- *       403:
- *         description: Acesso permitido somente para administradores.
  *       404:
  *         description: Espaço não encontrado.
- *       500:
- *         description: Erro interno do servidor.
- */
-router.put('/:id', adminMiddleware, spaceController.update);
-
-/**
- * @swagger
- * /api/spaces/{id}:
+ *
  *   delete:
  *     summary: Excluir espaço
- *     description: Remove um espaço do sistema. Operação permitida somente para administradores.
- *     tags: [Espaços]
+ *     tags: [Spaces]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -176,23 +219,354 @@ router.put('/:id', adminMiddleware, spaceController.update);
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID do espaço.
  *     responses:
  *       200:
  *         description: Espaço excluído com sucesso.
- *       400:
- *         description: ID inválido.
- *       401:
- *         description: Token de autenticação não informado ou inválido.
- *       403:
- *         description: Acesso permitido somente para administradores.
  *       404:
  *         description: Espaço não encontrado.
- *       409:
- *         description: Espaço possui registros vinculados e não pode ser excluído.
- *       500:
- *         description: Erro interno do servidor.
+ *       403:
+ *         description: Acesso permitido somente para administradores.
  */
+
+// Cadastrar espaço
+router.post('/', adminMiddleware, spaceController.create);
+
+// Listar espaços
+router.get('/', spaceController.getAll);
+
+// Atualizar espaço
+router.put('/:id', adminMiddleware, spaceController.update);
+
+// Excluir espaço
 router.delete('/:id', adminMiddleware, spaceController.remove);
+
+// DISPONIBILIDADE SEMANAL
+/**
+ * @swagger
+ * /api/spaces/availability:
+ *   get:
+ *     summary: Listar todas as disponibilidades
+ *     tags: [Disponibilidade]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de disponibilidades.
+ */
+router.get('/availability', spaceController.getAllAvailability);
+
+/**
+ * @swagger
+ * /api/spaces/{id}/availability:
+ *   get:
+ *     summary: Listar disponibilidade de um espaço
+ *     tags: [Disponibilidade]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Disponibilidades encontradas.
+ *       404:
+ *         description: Espaço não encontrado.
+ */
+router.get('/:id/availability', spaceController.getSpaceAvailability);
+
+/**
+ * @swagger
+ * /api/spaces/{id}/availability:
+ *   post:
+ *     summary: Cadastrar disponibilidade semanal
+ *     description: Operação permitida somente para administradores.
+ *     tags: [Disponibilidade]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - day_of_week
+ *               - start_time
+ *               - end_time
+ *             properties:
+ *               day_of_week:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 7
+ *                 example: 1
+ *               start_time:
+ *                 type: string
+ *                 example: "08:00"
+ *               end_time:
+ *                 type: string
+ *                 example: "18:00"
+ *               is_external_allowed:
+ *                 type: boolean
+ *                 example: true
+ *     responses:
+ *       201:
+ *         description: Disponibilidade cadastrada.
+ *       400:
+ *         description: Dados inválidos ou horário sobreposto.
+ *       404:
+ *         description: Espaço não encontrado.
+ *       403:
+ *         description: Acesso permitido somente para administradores.
+ */
+router.post(
+    '/:id/availability',
+    adminMiddleware,
+    spaceController.createAvailability
+);
+
+/**
+ * @swagger
+ * /api/spaces/availability/{availabilityId}:
+ *   put:
+ *     summary: Atualizar disponibilidade
+ *     tags: [Disponibilidade]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: availabilityId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - day_of_week
+ *               - start_time
+ *               - end_time
+ *               - is_external_allowed
+ *             properties:
+ *               day_of_week:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 7
+ *                 example: 1
+ *               start_time:
+ *                 type: string
+ *                 example: "08:00"
+ *               end_time:
+ *                 type: string
+ *                 example: "18:00"
+ *               is_external_allowed:
+ *                 type: boolean
+ *                 example: true
+ *     responses:
+ *       200:
+ *         description: Disponibilidade atualizada.
+ *       400:
+ *         description: Dados inválidos ou horário sobreposto.
+ *       404:
+ *         description: Disponibilidade não encontrada.
+ */
+router.put(
+    '/availability/:availabilityId',
+    adminMiddleware,
+    spaceController.updateAvailability
+);
+
+/**
+ * @swagger
+ * /api/spaces/availability/{availabilityId}:
+ *   delete:
+ *     summary: Excluir disponibilidade
+ *     tags: [Disponibilidade]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: availabilityId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Disponibilidade excluída.
+ *       404:
+ *         description: Disponibilidade não encontrada.
+ */
+router.delete(
+    '/availability/:availabilityId',
+    adminMiddleware,
+    spaceController.deleteAvailability
+);
+
+// BLOQUEIOS
+
+/**
+ * @swagger
+ * /api/spaces/blocks:
+ *   get:
+ *     summary: Listar todos os bloqueios
+ *     tags: [Bloqueios]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de bloqueios.
+ */
+router.get('/blocks', spaceController.getAllBlocks);
+
+/**
+ * @swagger
+ * /api/spaces/{id}/blocks:
+ *   get:
+ *     summary: Listar bloqueios de um espaço
+ *     tags: [Bloqueios]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Bloqueios encontrados.
+ *       404:
+ *         description: Espaço não encontrado.
+ */
+router.get('/:id/blocks', spaceController.getSpaceBlocks);
+
+/**
+ * @swagger
+ * /api/spaces/{id}/blocks:
+ *   post:
+ *     summary: Criar bloqueio em um espaço
+ *     description: Operação permitida somente para administradores.
+ *     tags: [Bloqueios]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - start_datetime
+ *               - end_datetime
+ *               - reason
+ *             properties:
+ *               start_datetime:
+ *                 type: string
+ *                 example: "2026-11-30T08:00:00"
+ *               end_datetime:
+ *                 type: string
+ *                 example: "2026-11-30T12:00:00"
+ *               reason:
+ *                 type: string
+ *                 example: "Manutenção programada"
+ *     responses:
+ *       201:
+ *         description: Bloqueio cadastrado.
+ *       400:
+ *         description: Dados inválidos ou bloqueio sobreposto.
+ *       404:
+ *         description: Espaço não encontrado.
+ *       403:
+ *         description: Acesso permitido somente para administradores.
+ */
+router.post('/:id/blocks', adminMiddleware, spaceController.createBlock);
+
+/**
+ * @swagger
+ * /api/spaces/blocks/{blockId}:
+ *   put:
+ *     summary: Atualizar bloqueio
+ *     tags: [Bloqueios]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: blockId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - start_datetime
+ *               - end_datetime
+ *               - reason
+ *             properties:
+ *               start_datetime:
+ *                 type: string
+ *                 example: "2026-11-30T08:00:00"
+ *               end_datetime:
+ *                 type: string
+ *                 example: "2026-11-30T12:00:00"
+ *               reason:
+ *                 type: string
+ *                 example: "Manutenção atualizada"
+ *     responses:
+ *       200:
+ *         description: Bloqueio atualizado.
+ *       400:
+ *         description: Dados inválidos ou bloqueio sobreposto.
+ *       404:
+ *         description: Bloqueio não encontrado.
+ */
+router.put('/blocks/:blockId', adminMiddleware, spaceController.updateBlock);
+
+/**
+ * @swagger
+ * /api/spaces/blocks/{blockId}:
+ *   delete:
+ *     summary: Excluir bloqueio
+ *     tags: [Bloqueios]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: blockId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Bloqueio excluído.
+ *       404:
+ *         description: Bloqueio não encontrado.
+ */
+router.delete('/blocks/:blockId', adminMiddleware, spaceController.deleteBlock);
+
+
+// BUSCAR ESPAÇO POR ID
+
+router.get('/:id', spaceController.getById);
 
 module.exports = router;

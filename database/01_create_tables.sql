@@ -1,6 +1,52 @@
+-- Tabela de empresas
+CREATE TABLE companies (
+    id SERIAL PRIMARY KEY,
+    corporate_name VARCHAR(150) NOT NULL,
+    trade_name VARCHAR(150),
+    cnpj VARCHAR(18) UNIQUE NOT NULL,
+    phone VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Tabela de usuários
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'CLIENT',
+    cpf_cnpj VARCHAR(18),
+    company_id INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT chk_user_role
+        CHECK (role IN ('ADMIN', 'CLIENT', 'RECEPTION'))
+);
+
+-- Tabela de espaços
+CREATE TABLE spaces (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    capacity INTEGER NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+
+    CONSTRAINT chk_space_capacity
+        CHECK (capacity > 0),
+
+    CONSTRAINT chk_space_type
+        CHECK (type IN ('COWORKING', 'LAB', 'MEETING_ROOM'))
+);
+
+-- Relacionamento entre usuários e empresas
+ALTER TABLE users
+ADD CONSTRAINT fk_user_company
+FOREIGN KEY (company_id)
+REFERENCES companies(id)
+ON DELETE SET NULL;
 
 -- Tabela de disponibilidade dos espacos
-
 CREATE TABLE space_availability (
     id SERIAL PRIMARY KEY,
     space_id INTEGER NOT NULL,

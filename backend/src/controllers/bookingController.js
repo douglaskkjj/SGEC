@@ -1,6 +1,7 @@
 
 const bookingService = require('../services/bookingService');
 
+// Listar reservas
 async function getAll(req, res) {
     try {
         let bookings;
@@ -11,28 +12,20 @@ async function getAll(req, res) {
             bookings = await bookingService.getBookingsByUserId(req.user.id);
         }
 
-        res.status(200).json(bookings);
-
+        return res.status(200).json(bookings);
     } catch (error) {
         console.error('Erro ao listar reservas:', error.message);
 
-        res.status(500).json({
+        return res.status(500).json({
             message: 'Erro interno ao buscar reservas.'
         });
     }
 }
 
+// Buscar reserva por ID
 async function getById(req, res) {
     try {
-        const id = Number(req.params.id);
-
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({
-                message: 'ID de reserva inválido.'
-            });
-        }
-
-        const booking = await bookingService.getBookingById(id);
+        const booking = await bookingService.getBookingById(req.params.id);
 
         if (!booking) {
             return res.status(404).json({
@@ -50,26 +43,6 @@ async function getById(req, res) {
         }
 
         return res.status(200).json(booking);
-
-    } catch (error) {
-        return res.status(500).json({
-            message: 'Erro interno ao buscar reserva.'
-        });
-    }
-}
-
-async function create(req, res) {
-    try {
-        const booking = await bookingService.createBooking({
-            ...req.body,
-            user_id: req.user.id
-        });
-
-        return res.status(201).json({
-            message: 'Reserva criada com sucesso!',
-            booking
-        });
-
     } catch (error) {
         return res.status(400).json({
             message: error.message
@@ -77,6 +50,29 @@ async function create(req, res) {
     }
 }
 
+// Criar reserva
+async function create(req, res) {
+    try {
+        const booking = await bookingService.createBooking(
+            {
+                ...req.body,
+                user_id: req.user.id
+            },
+            req.user.role === 'ADMIN'
+        );
+
+        return res.status(201).json({
+            message: 'Reserva criada com sucesso!',
+            booking
+        });
+    } catch (error) {
+        return res.status(400).json({
+            message: error.message
+        });
+    }
+}
+
+// Atualizar reserva (somente ADMIN)
 async function update(req, res) {
     try {
         if (req.user.role !== 'ADMIN') {
@@ -85,23 +81,20 @@ async function update(req, res) {
             });
         }
 
-        const id = Number(req.params.id);
-
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({
-                message: 'ID de reserva inválido.'
-            });
-        }
-
-        const booking = await bookingService.updateBooking(id, req.body);
+        const booking = await bookingService.updateBooking(
+            req.params.id,
+            req.body,
+            req.user.id
+        );
 
         return res.status(200).json({
             message: 'Reserva atualizada com sucesso!',
             booking
         });
-
     } catch (error) {
-        const status = error.message === 'Reserva não encontrada.' ? 404 : 400;
+        const status = error.message === 'Reserva não encontrada.'
+            ? 404
+            : 400;
 
         return res.status(status).json({
             message: error.message
@@ -109,52 +102,171 @@ async function update(req, res) {
     }
 }
 
+// Excluir reserva 
 async function remove(req, res) {
     try {
-        const id = Number(req.params.id);
+        const existingBooking = await bookingService.getBookingById(
+            req.params.id
+        );
 
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({
-                message: 'ID de reserva inválido.'
+        if (!existingBooking) {
+            return res.status(404).json({
+                message: 'Reserva não encontrada.'
             });
         }
 
-        const booking = await bookingService.getBookingById(id);
+        if (
+            req.user.role !== 'ADMIN' &&
+            Number(existingBooking.user_id) !== Number(req.user.id)
+        ) {
+            return res.status(403).json({
+                message: 'Você não tem permissão para cancelar esta reserva.'
+            });
+        }
+
+        const booking = await bookingService.deleteBooking(
+            req.params.id,
+            req.user.id
+        );
+
+        return res.status(200).json({
+            message: 'Reserva cancelada com sucesso!',
+            booking
+        });
+    } catch (error) {
+        const status = error.message === 'Reserva não encontrada.'
+            ? 404
+            : 400;
+
+        return res.status(status).json({
+            message: error.message
+        });
+    }
+}
+
+
+// Aprovar reserva (somente ADMIN)
+async function approve(req, res) {
+    try {
+        if (req.user.role !== 'ADMIN') {
+            return res.status(403).json({
+                message: 'Somente administradores podem aprovar reservas.'
+            });
+        }
+
+        const booking = await bookingService.approveBooking(
+            req.params.id,
+            req.user.id
+        );
+
+        return res.status(200).json({
+            message: 'Reserva aprovada com sucesso!',
+            booking
+        });
+    } catch (error) {
+        const status = error.message === 'Reserva não encontrada.'
+            ? 404
+            : 400;
+
+        return res.status(status).json({
+            message: error.message
+        });
+    }
+}
+
+// Rejeitar reserva (somente ADMIN)
+async function reject(req, res) {
+    try {
+        if (req.user.role !== 'ADMIN') {
+            return res.status(403).json({
+                message: 'Somente administradores podem rejeitar reservas.'
+            });
+        }
+
+        const booking = await bookingService.rejectBooking(
+            req.params.id,
+            req.user.id,
+            req.body.reason
+        );
+
+        return res.status(200).json({
+            message: 'Reserva rejeitada com sucesso!',
+            booking
+        });
+    } catch (error) {
+        const status = error.message === 'Reserva não encontrada.'
+            ? 404
+            : 400;
+
+        return res.status(status).json({
+            message: error.message
+        });
+    }
+}
+
+// Cancelar reserva (proprietário ou ADMIN)
+async function cancel(req, res) {
+    try {
+        const booking = await bookingService.cancelBooking(
+            req.params.id,
+            req.user.id,
+            req.user.role === 'ADMIN'
+        );
+
+        return res.status(200).json({
+            message: 'Reserva cancelada com sucesso!',
+            booking
+        });
+    } catch (error) {
+        const status = error.message === 'Reserva não encontrada.'
+            ? 404
+            : error.message.includes('permissão')
+                ? 403
+                : 400;
+
+        return res.status(status).json({
+            message: error.message
+        });
+    }
+}
+
+async function getHistory(req, res) {
+    try {
+        const booking = await bookingService.getBookingById(req.params.id);
 
         if (!booking) {
             return res.status(404).json({
                 message: 'Reserva não encontrada.'
             });
         }
-//  apenas adm 
+
         if (
             req.user.role !== 'ADMIN' &&
             Number(booking.user_id) !== Number(req.user.id)
         ) {
             return res.status(403).json({
-                message: 'Você não tem permissão para excluir esta reserva.'
+                message: 'Você não tem permissão para visualizar o histórico desta reserva.'
             });
         }
 
-        await bookingService.deleteBooking(id);
+        const history = await bookingService.getBookingHistory(req.params.id);
 
-        return res.status(200).json({
-            message: 'Reserva excluída com sucesso!'
-        });
-
+        return res.status(200).json(history);
     } catch (error) {
-        console.error('Erro ao excluir reserva:', error.message);
-
-        return res.status(500).json({
-            message: 'Erro interno ao excluir reserva.'
-    });
-}
+        return res.status(400).json({
+            message: error.message
+        });
+    }
 }
 
 module.exports = {
     getAll,
     getById,
+    getHistory,
     create,
     update,
-    remove
+    remove,
+    approve,
+    reject,
+    cancel
 };

@@ -1,6 +1,8 @@
-
 const userRepository = require('../repositories/userRepository');
 const bcrypt = require('bcryptjs');
+
+const companyRepository = require('../repositories/companyRepository');
+const companyService = require('./companyService');
 
 // Validar ID
 function validateId(id) {
@@ -17,9 +19,64 @@ async function getUserById(id) {
     return await userRepository.findById(id);
 }
 
+
+function normalizeCpf(cpf) {
+    if (typeof cpf !== 'string' || !cpf.trim()) {
+        throw new Error('O CPF do responsável é obrigatório.');
+    }
+
+    const digits = cpf.replace(/\D/g, '');
+
+    if (
+        digits.length !== 11 ||
+        /^(\d)\1{10}$/.test(digits)
+    ) {
+        throw new Error('CPF inválido.');
+    }
+
+    let sum = 0;
+
+    for (let i = 0; i < 9; i++) {
+        sum += Number(digits[i]) * (10 - i);
+    }
+
+    let firstDigit = (sum * 10) % 11;
+    if (firstDigit === 10) firstDigit = 0;
+
+    if (firstDigit !== Number(digits[9])) {
+        throw new Error('CPF inválido.');
+    }
+
+    sum = 0;
+
+    for (let i = 0; i < 10; i++) {
+        sum += Number(digits[i]) * (11 - i);
+    }
+
+    let secondDigit = (sum * 10) % 11;
+    if (secondDigit === 10) secondDigit = 0;
+
+    if (secondDigit !== Number(digits[10])) {
+        throw new Error('CPF inválido.');
+    }
+
+    return digits;
+}
+
 // criar usuário
+
 async function createUser(user) {
-    const { name, email, password } = user;
+    const {
+        person_type,
+        name,
+        email,
+        password,
+        cpf_cnpj
+    } = user;
+
+    if (!['PF', 'PJ'].includes(person_type)) {
+        throw new Error('Tipo de cadastro inválido. Informe PF ou PJ.');
+    }
 
     if (
         typeof name !== 'string' ||
@@ -45,6 +102,8 @@ async function createUser(user) {
         throw new Error('A senha deve ter pelo menos 8 caracteres.');
     }
 
+    const normalizedCpf = normalizeCpf(cpf_cnpj);
+
     const existingUser = await userRepository.findByEmail(normalizedEmail);
 
     if (existingUser) {
@@ -53,13 +112,47 @@ async function createUser(user) {
 
     const password_hash = await bcrypt.hash(password, 10);
 
-    return await userRepository.create({
-        name: normalizedName,
-        email: normalizedEmail,
-        password_hash,
-        role: 'USER'
-    });
+    // Cadastro de pf
+    if (person_type === 'PF') {
+        return await userRepository.create({
+            name: normalizedName,
+            email: normalizedEmail,
+            password_hash,
+            role: 'USER',
+            cpf_cnpj: normalizedCpf,
+            company_id: null
+        });
+    }
+
+    // Cadastro de pj
+    if (!user.company || typeof user.company !== 'object') {
+        throw new Error('Os dados da empresa são obrigatórios.');
+    }
+
+    const normalizedCompany = companyService.validateCompany(
+        user.company
+    );
+
+    const existingCompany = await companyRepository.findByCnpj(
+        normalizedCompany.cnpj
+    );
+
+    if (existingCompany) {
+        throw new Error('Este CNPJ já está cadastrado.');
+    }
+
+    return await userRepository.createWithCompany(
+        {
+            name: normalizedName,
+            email: normalizedEmail,
+            password_hash,
+            role: 'USER',
+            cpf_cnpj: normalizedCpf
+        },
+        normalizedCompany
+    );
 }
+
 
 // atualizar usuário
 async function updateUser(id, user) {

@@ -66,7 +66,7 @@ async function create(req, res) {
         const user = await userService.createUser(req.body);
 
         return res.status(201).json({
-            message: 'Usuário cadastrado com sucesso!',
+            message: 'Cadastro realizado com sucesso!',
             user
         });
 
@@ -75,25 +75,37 @@ async function create(req, res) {
 
         if (
             error.message.includes('obrigatórios') ||
+            error.message.includes('obrigatória') ||
             error.message.includes('inválido') ||
-            error.message.includes('pelo menos 8')
+            error.message.includes('pelo menos 8') ||
+            error.message.includes('Informe PF ou PJ') ||
+            error.message.includes('dados da empresa')
         ) {
             return res.status(400).json({
                 message: error.message
             });
         }
 
-        if (error.message.includes('já está cadastrado')) {
+        if (
+            error.message.includes('já está cadastrado')
+        ) {
             return res.status(409).json({
                 message: error.message
             });
         }
 
+        if (error.code === '23505') {
+            return res.status(409).json({
+                message: 'E-mail ou CNPJ já cadastrado.'
+            });
+        }
+
         return res.status(500).json({
-            message: 'Erro interno ao cadastrar usuário.'
+            message: 'Erro interno ao realizar cadastro.'
         });
     }
 }
+
 
 // atualizar usuário
 async function update(req, res) {

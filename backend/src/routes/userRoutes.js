@@ -5,12 +5,13 @@ const userController = require('../controllers/userController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const adminMiddleware = require('../middlewares/adminMiddleware');
 
+
 /**
  * @swagger
  * /api/users:
  *   post:
- *     summary: Cadastrar usuário
- *     description: Cria uma nova conta de usuário. O cadastro é público e a função inicial será USER.
+ *     summary: Cadastrar usuário PF ou PJ
+ *     description: Cadastro público de pessoa física ou pessoa jurídica com responsável legal.
  *     tags: [Usuários]
  *     requestBody:
  *       required: true
@@ -19,26 +20,54 @@ const adminMiddleware = require('../middlewares/adminMiddleware');
  *           schema:
  *             type: object
  *             required:
+ *               - person_type
  *               - name
+ *               - cpf_cnpj
  *               - email
  *               - password
  *             properties:
+ *               person_type:
+ *                 type: string
+ *                 enum: [PF, PJ]
+ *                 example: PF
  *               name:
  *                 type: string
  *                 example: Carlos Silva
+ *               cpf_cnpj:
+ *                 type: string
+ *                 example: "12345678909"
  *               email:
  *                 type: string
  *                 example: carlos@email.com
  *               password:
  *                 type: string
  *                 example: Senha123!
+ *               company:
+ *                 type: object
+ *                 description: Obrigatório quando person_type for PJ.
+ *                 properties:
+ *                   corporate_name:
+ *                     type: string
+ *                     example: Empresa Exemplo LTDA
+ *                   trade_name:
+ *                     type: string
+ *                     example: Empresa Exemplo
+ *                   cnpj:
+ *                     type: string
+ *                     example: "11222333000181"
+ *                   email:
+ *                     type: string
+ *                     example: contato@empresa.com
+ *                   phone:
+ *                     type: string
+ *                     example: "(48) 99999-1111"
  *     responses:
  *       201:
- *         description: Usuário cadastrado com sucesso.
+ *         description: Cadastro realizado com sucesso.
  *       400:
  *         description: Dados inválidos.
  *       409:
- *         description: E-mail já cadastrado.
+ *         description: E-mail ou CNPJ já cadastrado.
  */
 router.post('/', userController.create);
 

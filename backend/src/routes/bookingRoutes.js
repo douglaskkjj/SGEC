@@ -114,6 +114,36 @@ router.get('/:id', bookingController.getById);
 
 /**
  * @swagger
+ * /api/bookings/{id}/history:
+ *   get:
+ *     summary: Consultar histórico de status da reserva
+ *     description: Retorna, em ordem cronológica, todas as mudanças de status da reserva. O dono da reserva e os administradores têm acesso.
+ *     tags: [Reservas]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID da reserva.
+ *     responses:
+ *       200:
+ *         description: Histórico retornado com sucesso.
+ *       400:
+ *         description: ID inválido.
+ *       401:
+ *         description: Token não informado ou inválido.
+ *       403:
+ *         description: Você não tem permissão para visualizar o histórico desta reserva.
+ *       404:
+ *         description: Reserva não encontrada.
+ */
+router.get('/:id/history', bookingController.getHistory);
+
+/**
+ * @swagger
  * /api/bookings/{id}:
  *   put:
  *     summary: Atualizar reserva
@@ -205,6 +235,96 @@ router.put('/:id', bookingController.update);
  *         description: Reserva não encontrada.
  */
 router.delete('/:id', bookingController.remove);
+
+/**
+ * @swagger
+ * /api/bookings/{id}/approve:
+ *   post:
+ *     summary: Aprovar reserva
+ *     tags: [Reservas]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Reserva aprovada com sucesso.
+ *       400:
+ *         description: Não foi possível aprovar a reserva.
+ *       403:
+ *         description: Somente administradores podem aprovar.
+ *       404:
+ *         description: Reserva não encontrada.
+ */
+router.post('/:id/approve', bookingController.approve);
+
+/**
+ * @swagger
+ * /api/bookings/{id}/reject:
+ *   post:
+ *     summary: Rejeitar reserva
+ *     tags: [Reservas]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - reason
+ *             properties:
+ *               reason:
+ *                 type: string
+ *                 example: O espaço não estará disponível nessa data.
+ *     responses:
+ *       200:
+ *         description: Reserva rejeitada com sucesso.
+ *       400:
+ *         description: Justificativa ausente ou dados inválidos.
+ *       403:
+ *         description: Somente administradores podem rejeitar.
+ *       404:
+ *         description: Reserva não encontrada.
+ */
+router.post('/:id/reject', bookingController.reject);
+
+/**
+ * @swagger
+ * /api/bookings/{id}/cancel:
+ *   post:
+ *     summary: Cancelar reserva
+ *     tags: [Reservas]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Reserva cancelada com sucesso.
+ *       400:
+ *         description: Não foi possível cancelar a reserva.
+ *       403:
+ *         description: Sem permissão para cancelar.
+ *       404:
+ *         description: Reserva não encontrada.
+ */
+router.post('/:id/cancel', bookingController.cancel);
 
 
 module.exports = router;

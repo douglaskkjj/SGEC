@@ -34,18 +34,89 @@ async function findByEmail(email) {
 
 // Cadastrar usuário
 async function create(user) {
-    const { name, email, password_hash, role } = user;
+    const {
+        name,
+        email,
+        password_hash,
+        role,
+        cpf_cnpj,
+        company_id
+    } = user;
 
     const result = await pool.query(
         `INSERT INTO users
-        (name, email, password_hash, role)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, name, email, role, created_at`,
-        [name, email, password_hash, role || 'USER']
+        (name, email, password_hash, role, cpf_cnpj, company_id)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, name, email, role, cpf_cnpj, company_id, created_at`,
+        [
+            name,
+            email,
+            password_hash,
+            role || 'USER',
+            cpf_cnpj || null,
+            company_id || null
+        ]
     );
 
     return result.rows[0];
 }
+
+// Criar empresa e usuário responsável
+async function createWithCompany(user, company) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        // Cadastrar empresa
+        const companyResult = await client.query(
+            `INSERT INTO companies
+            (name, corporate_name, trade_name, cnpj, email, phone)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, name, corporate_name, trade_name, cnpj, email, phone`,
+            [
+                company.name,
+                company.corporate_name,
+                company.trade_name,
+                company.cnpj,
+                company.email,
+                company.phone
+            ]
+        );
+
+        const createdCompany = companyResult.rows[0];
+
+        // Cadastrar responsável vinculado à empresa
+        const userResult = await client.query(
+            `INSERT INTO users
+            (name, email, password_hash, role, cpf_cnpj, company_id)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, name, email, role, cpf_cnpj, company_id, created_at`,
+            [
+                user.name,
+                user.email,
+                user.password_hash,
+                user.role || 'USER',
+                user.cpf_cnpj,
+                createdCompany.id
+            ]
+        );
+
+        await client.query('COMMIT');
+
+        return {
+            company: createdCompany,
+            user: userResult.rows[0]
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+
 async function update(id, user) {
     const { name, email } = user;
 
@@ -76,6 +147,7 @@ module.exports = {
     findById,
     findByEmail,
     create,
+    createWithCompany,
     update,
     remove
 };
